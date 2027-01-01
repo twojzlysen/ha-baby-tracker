@@ -582,7 +582,7 @@ function _bindFamilyNavigation(card, restoreFocus=null) {
 
 
 // Preserve only manual record forms, not model-owned history filters or settings.
-const BABY_MANUAL_FIELDS = ['feedingType','feedingTime','feedingAmount','feedingNotes',
+const BABY_MANUAL_FIELDS = ['feedingType','feedingDate','feedingTime','feedingMilkSource','feedingAmount','feedingNotes',
   'lactationType','lactationTime','lactationSide','lactationDuration','lactationAmount','lactationNotes',
   'diapersType','diapersTime','diapersNotes','sleepFromTime','sleepToTime','sleepDate',
   'growthType','growthValue','growthDate'];
@@ -609,7 +609,7 @@ const BABY_NOTES = new Map();
 // The last message of a card; a new card says it again.
 const BABY_SAID = new Map();
 const BABY_CLEARED = {
-  feeding: { feedingType: 'breast', feedingAmount: '', feedingNotes: '', feedingTime: '' },
+  feeding: { feedingType: 'breast', feedingDate: '', feedingMilkSource: 'formula', feedingAmount: '', feedingNotes: '', feedingTime: '' },
   lactation: { lactationTime: '', lactationDuration: '', lactationAmount: '', lactationNotes: '' },
   diapers: { diapersType: 'wet', diapersNotes: '', diapersTime: '' },
   sleep: { sleepFromTime: '', sleepToTime: '' },
@@ -4272,13 +4272,24 @@ ${BABY_FAMILY_CSS}
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="feedingTime">${this._lang === 'pl' ? 'Godzina' : 'Time'}<span data-baby-when="feedingTime" aria-live="polite"></span></label>
-              <input type="time" id="feedingTime">
+              <label class="form-label" for="feedingDate">${this._lang === 'pl' ? 'Data karmienia' : 'Feeding date'}</label>
+              <input type="date" id="feedingDate">
             </div>
             <div class="form-group">
-              <label class="form-label" for="feedingAmount">${this._lang === 'pl' ? 'Czas trwania / ilość' : 'Duration/Amount'}</label>
-              <input type="text" id="feedingAmount" placeholder="${this._lang === 'pl' ? 'np. 15 min lub 120 ml' : 'e.g., 15 min or 120 ml'}">
+              <label class="form-label" for="feedingTime">${this._lang === 'pl' ? 'Godzina' : 'Time'}</label>
+              <input type="time" id="feedingTime">
             </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="feedingMilkSource">${this._lang === 'pl' ? 'Rodzaj mleka' : 'Milk type'}</label>
+            <select id="feedingMilkSource">
+              <option value="formula">${this._lang === 'pl' ? 'Mleko modyfikowane' : 'Formula'}</option>
+              <option value="expressed">${this._lang === 'pl' ? 'Odciągnięte mleko matki' : 'Expressed breast milk'}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="feedingAmount">${this._lang === 'pl' ? 'Ilość (ml) / czas trwania' : 'Amount (ml) / duration'}</label>
+            <input type="text" id="feedingAmount" placeholder="${this._lang === 'pl' ? 'np. 90 ml lub 15 min' : 'e.g., 90 ml or 15 min'}">
           </div>
 
           <div class="form-group full">
@@ -5326,9 +5337,9 @@ ${BABY_FAMILY_CSS}
   setDefaultTimes() {
     const now = Date.now(), at = id => this.shadowRoot.getElementById(id);
     const start = this._wallV545(now), day = start.slice(0, 10), time = start.slice(11);
-    const [ft, dt, sd, gd, sft, stt] = ['feedingTime', 'diapersTime', 'sleepDate', 'growthDate', 'sleepFromTime', 'sleepToTime'].map(at);
+    const [fd, ft, dt, sd, gd, sft, stt] = ['feedingDate', 'feedingTime', 'diapersTime', 'sleepDate', 'growthDate', 'sleepFromTime', 'sleepToTime'].map(at);
     const untouched = field => field && !field._typedV545 && (!field.value || field.value === field._initialV545 && !this._sentV545(field));
-    for (const [field, value] of [[ft, time], [dt, time], [sd, day]]) if (untouched(field)) field._initialV545 = field.value = value;
+    for (const [field, value] of [[fd, day], [ft, time], [dt, time], [sd, day]]) if (untouched(field)) field._initialV545 = field.value = value;
     if (untouched(gd)) { this._setCalendarInputV53(gd,day); gd._initialV545 = gd.value; }
     if (sft && !sft.value) sft._initialV545 = sft.value = start;
     if (stt && !stt.value) {
@@ -5349,17 +5360,24 @@ ${BABY_FAMILY_CSS}
     this.setDefaultTimes();
     const read = id => this.shadowRoot.getElementById(id)?.value;
     const type = read('feedingType');
+    const date = read('feedingDate');
     const time = read('feedingTime');
     const amount = read('feedingAmount');
+    const milkSource = read('feedingMilkSource');
     const notes = read('feedingNotes');
 
-    if (!time || !amount) {
-      alert(this._lang === 'pl' ? 'Wypełnij czas i ilość/czas trwania' : 'Please fill in time and duration/amount');
+    if (!date || !time || !amount) {
+      alert(this._lang === 'pl' ? 'Wypełnij datę, godzinę i ilość/czas trwania' : 'Please fill in date, time and amount/duration');
+      return;
+    }
+    if (type === 'bottle' && (!/^\\d+(?:[.,]\\d+)?\\s*(?:ml)?$/i.test(amount.trim()) || Number(amount.replace(',', '.').match(/[\\d.]+/)?.[0]) <= 0)) {
+      alert(this._lang === 'pl' ? 'Podaj prawidłową ilość mleka w ml' : 'Enter a valid milk amount in ml');
       return;
     }
 
-    const ts = this._typedV545(time);
-    const feeding = { type, time, amount, notes, timestamp: ts };
+    const ts = this._instantV545(date + 'T' + time, Date.now() + BABY_CLOCK_SKEW_MS);
+    const feeding = { type, time, date, amount, notes, timestamp: ts };
+    if (type === 'bottle') feeding.milkSource = milkSource;
 
     const entries = [{ category: 'feeding', entry: feeding }];
 

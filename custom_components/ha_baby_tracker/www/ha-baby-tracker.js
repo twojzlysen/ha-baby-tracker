@@ -4280,7 +4280,7 @@ ${BABY_FAMILY_CSS}
               <input type="time" id="feedingTime">
             </div>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="feedingMilkSourceGroup" style="display:none">
             <label class="form-label" for="feedingMilkSource">${this._lang === 'pl' ? 'Rodzaj mleka' : 'Milk type'}</label>
             <select id="feedingMilkSource">
               <option value="formula">${this._lang === 'pl' ? 'Mleko modyfikowane' : 'Formula'}</option>
@@ -4302,8 +4302,14 @@ ${BABY_FAMILY_CSS}
             <button class="btn-secondary" id="clearFeedingBtn">${this._lang === 'pl' ? 'Wyczyść' : 'Clear'}</button>
           </div>
 
-          <div style="margin-top: 20px;">
-            <h3 style="margin: 0 0 12px 0; font-size: 16px; font-weight: 600;">${this._lang === 'pl' ? 'Ostatnie karmienia' : 'Recent Feedings'}</h3>
+          <div style="margin-top:20px">
+            <h3 style="margin:0 0 12px;font-size:16px;font-weight:600">${this._lang === 'pl' ? 'Dzisiejsze mleko' : 'Today’s milk'}</h3>
+            <div class="stats-grid" id="feedingMilkStats">
+              <div class="stat-card"><div class="stat-value" id="feedingFormulaMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Modyfikowane' : 'Formula'}</div></div>
+              <div class="stat-card"><div class="stat-value" id="feedingExpressedMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Odciągnięte' : 'Expressed'}</div></div>
+              <div class="stat-card"><div class="stat-value" id="feedingTotalMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Łącznie' : 'Total'}</div></div>
+            </div>
+            <h3 style="margin:20px 0 12px;font-size:16px;font-weight:600">${this._lang === 'pl' ? 'Ostatnie karmienia' : 'Recent Feedings'}</h3>
             <div id="feedingList"></div>
           </div>
         </div>
@@ -4810,7 +4816,11 @@ ${BABY_FAMILY_CSS}
 
     this._bindCalendarFieldsV53();
     this._attachHistoryListeners();
-
+    const milkType = shadowRoot.getElementById('feedingType');
+    const milkGroup = shadowRoot.getElementById('feedingMilkSourceGroup');
+    const updateMilkVisibility = () => { if (milkGroup) milkGroup.style.display = milkType?.value === 'bottle' ? '' : 'none'; };
+    milkType?.addEventListener('change', updateMilkVisibility);
+    updateMilkVisibility();
 
     for (const name of ['Feeding', 'Lactation', 'Diapers', 'Growth']) {
       shadowRoot.getElementById(`add${name}Btn`)?.addEventListener('click', () => this['add' + name]());
@@ -5708,6 +5718,19 @@ ${BABY_FAMILY_CSS}
     const baby = this.getCurrentBaby();
     const feedings = this.feedingData.get(baby) || [];
     const icons = { breast: '🤱', bottle: '🍼', solid: '🥣' };
+    const zone = this._recordZoneV545(), today = this._entryLocalDay({timestamp:Date.now()}, zone.name);
+    const totals = { formula:0, expressed:0, total:0 };
+    feedings.forEach(entry => {
+      if (entry.type !== 'bottle' || this._recordTimeV545(entry, zone).day !== today) return;
+      const volume = this._feedingVolume(entry);
+      if (volume === null) return;
+      totals.total += volume;
+      if (entry.milkSource === 'formula') totals.formula += volume;
+      if (entry.milkSource === 'expressed') totals.expressed += volume;
+    });
+    this._writeTextV541(this.shadowRoot.getElementById('feedingFormulaMl'), this._displayNumber(totals.formula) + ' ml');
+    this._writeTextV541(this.shadowRoot.getElementById('feedingExpressedMl'), this._displayNumber(totals.expressed) + ' ml');
+    this._writeTextV541(this.shadowRoot.getElementById('feedingTotalMl'), this._displayNumber(totals.total) + ' ml');
 
     if (feedings.length === 0) {
       this._writeHtmlV541(listContainer, `<div class="empty-state"><div class="empty-state-text">${this._lang === 'pl' ? 'Brak zapisanych karmień' : 'No feedings logged yet'}</div></div>`);

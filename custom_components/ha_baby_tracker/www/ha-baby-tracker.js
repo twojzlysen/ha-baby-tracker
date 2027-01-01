@@ -609,7 +609,7 @@ const BABY_NOTES = new Map();
 // The last message of a card; a new card says it again.
 const BABY_SAID = new Map();
 const BABY_CLEARED = {
-  feeding: { feedingType: 'breast', feedingDate: '', feedingMilkSource: 'formula', feedingAmount: '', feedingNotes: '', feedingTime: '' },
+  feeding: { feedingType: 'bottle', feedingDate: '', feedingMilkSource: 'formula', feedingAmount: '', feedingAmountUnit: 'ml', feedingNotes: '', feedingTime: '' },
   lactation: { lactationTime: '', lactationDuration: '', lactationAmount: '', lactationNotes: '' },
   diapers: { diapersType: 'wet', diapersNotes: '', diapersTime: '' },
   sleep: { sleepFromTime: '', sleepToTime: '' },
@@ -4264,8 +4264,8 @@ ${BABY_FAMILY_CSS}
           <div class="form-group">
             <label class="form-label" for="feedingType">${this._lang === 'pl' ? 'Typ' : 'Type'}</label>
             <select id="feedingType">
-              <option value="breast">${this._lang === 'pl' ? 'Karmienie piersią' : 'Breast Feeding'}</option>
               <option value="bottle">${this._lang === 'pl' ? 'Karmienie butelką' : 'Bottle Feeding'}</option>
+              <option value="breast">${this._lang === 'pl' ? 'Karmienie piersią' : 'Breast Feeding'}</option>
               <option value="solid">${this._lang === 'pl' ? 'Pokarm stały' : 'Solid Food'}</option>
             </select>
           </div>
@@ -4287,9 +4287,15 @@ ${BABY_FAMILY_CSS}
               <option value="expressed">${this._lang === 'pl' ? 'Odciągnięte mleko matki' : 'Expressed breast milk'}</option>
             </select>
           </div>
-          <div class="form-group">
-            <label class="form-label" for="feedingAmount">${this._lang === 'pl' ? 'Ilość (ml) / czas trwania' : 'Amount (ml) / duration'}</label>
-            <input type="text" id="feedingAmount" placeholder="${this._lang === 'pl' ? 'np. 90 ml lub 15 min' : 'e.g., 90 ml or 15 min'}">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="feedingAmount">${this._lang === 'pl' ? 'Wartość' : 'Value'}</label>
+              <input type="number" id="feedingAmount" min="0.1" step="0.1" inputmode="decimal" placeholder="90">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="feedingAmountUnit">${this._lang === 'pl' ? 'Jednostka' : 'Unit'}</label>
+              <select id="feedingAmountUnit"><option value="ml">ml</option><option value="min">${this._lang === 'pl' ? 'minuty' : 'minutes'}</option></select>
+            </div>
           </div>
 
           <div class="form-group full">
@@ -5268,7 +5274,7 @@ ${BABY_FAMILY_CSS}
         <summary data-history-primary><time data-history-clock>${_esc(clock || '—')}</time><span><strong>${_esc(labels)}</strong>${concise ? ` · ${_esc(concise)}` : ''}</span></summary>
         <div data-history-exact><p>${_esc(this._historyDayLabelV53(row.day))} · ${_esc(this._historyClockV53(row, { exact:true }))}</p>
         ${row.sources.map(source => `<p><strong>${_esc(this._historyCategoryLabel(source.category))}</strong> · ${_esc(this._historyDetails(source))}</p>`).join('')}</div>
-        ${this._backendAvailable && row.category === 'feeding' && row.type === 'bottle' && row.sources[0].entry.id && this._featureAllowedV53('feeding','execute') ? '<div class="history-actions"><button type="button" data-history-action="edit" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Edytuj' : 'Edit') + '</button><button type="button" data-history-action="delete" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Usuń' : 'Delete') + '</button></div>' : ''}
+        ${this._backendAvailable && row.category === 'feeding' && ['bottle','breast'].includes(row.type) && row.sources[0].entry.id && this._featureAllowedV53('feeding','execute') ? '<div class="history-actions"><button type="button" data-history-action="edit" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Edytuj' : 'Edit') + '</button><button type="button" data-history-action="delete" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Usuń' : 'Delete') + '</button></div>' : ''}
         </details></article>`;
     }).join('') : `<p>${pl ? 'Brak wpisów w wybranym zakresie.' : 'No entries in the selected range.'}</p>`);
   }
@@ -5307,27 +5313,57 @@ ${BABY_FAMILY_CSS}
     const pl = this._lang === 'pl', baby = this.getCurrentBaby();
     const current = (this.feedingData.get(baby) || []).find(entry => String(entry.id) === String(id));
     if (!current || !this._backendAvailable || !this._featureAllowedV53('feeding','execute')) return false;
-    const date = window.prompt(pl ? 'Data karmienia (RRRR-MM-DD)' : 'Feeding date (YYYY-MM-DD)', current.date || this._entryLocalDay(current, this._historyZone()) || '');
-    if (date === null) return false;
-    const time = window.prompt(pl ? 'Godzina (GG:MM)' : 'Time (HH:MM)', current.time || this._recentClockV53(current));
-    if (time === null) return false;
-    const amountText = window.prompt(pl ? 'Ilość mleka (ml)' : 'Milk amount (ml)', String(this._feedingVolume(current) ?? ''));
-    if (amountText === null) return false;
-    const amount = Number(amountText.trim().replace(',', '.'));
-    const source = window.prompt(pl ? 'Rodzaj mleka: formula lub expressed' : 'Milk type: formula or expressed', current.milkSource || 'formula');
-    if (source === null) return false;
-    const milkSource = source.trim().toLowerCase();
-    const notes = window.prompt(pl ? 'Notatki' : 'Notes', current.notes || '');
-    if (notes === null) return false;
-    if (!this._validCalendarDay(date) || !/^\d{2}:\d{2}$/.test(time) || Number(time.slice(0,2)) > 23 || Number(time.slice(3,5)) > 59 || !Number.isFinite(amount) || amount <= 0 || !['formula','expressed'].includes(milkSource)) {
+    const root = this.shadowRoot;
+    root.querySelector('#feedingEditDialog')?.remove();
+    const rawAmount = String(current.amount ?? '');
+    const amountMatch = rawAmount.match(/[0-9]+(?:[.,][0-9]+)?/);
+    const unit = /min/i.test(rawAmount) ? 'min' : 'ml';
+    const dialog = document.createElement('dialog');
+    dialog.id = 'feedingEditDialog';
+    dialog.style.cssText = 'width:min(440px,calc(100% - 32px));max-width:440px;border:1px solid var(--bento-border);border-radius:14px;padding:20px;background:var(--bento-card);color:var(--bento-text);';
+    dialog.innerHTML = `
+      <form style="display:grid;gap:12px">
+        <h3 style="margin:0">${pl ? 'Edytuj karmienie' : 'Edit feeding'}</h3>
+        <label style="display:grid;gap:5px">${pl ? 'Data' : 'Date'}<input name="date" type="date" required value="${_esc(current.date || this._entryLocalDay(current, this._historyZone()) || '')}"></label>
+        <label style="display:grid;gap:5px">${pl ? 'Godzina' : 'Time'}<input name="time" type="time" required value="${_esc(current.time || this._recentClockV53(current))}"></label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <label style="display:grid;gap:5px">${pl ? 'Wartość' : 'Value'}<input name="amount" type="number" min="0.1" step="0.1" required inputmode="decimal" value="${_esc(amountMatch ? amountMatch[0].replace(',', '.') : '')}"></label>
+          <label style="display:grid;gap:5px">${pl ? 'Jednostka' : 'Unit'}<select name="unit"><option value="ml" ${unit === 'ml' ? 'selected' : ''}>ml</option><option value="min" ${unit === 'min' ? 'selected' : ''}>${pl ? 'minuty' : 'minutes'}</option></select></label>
+        </div>
+        ${current.type === 'bottle' ? `<label style="display:grid;gap:5px">${pl ? 'Rodzaj mleka' : 'Milk type'}<select name="milkSource"><option value="formula" ${current.milkSource !== 'expressed' ? 'selected' : ''}>${pl ? 'Modyfikowane' : 'Formula'}</option><option value="expressed" ${current.milkSource === 'expressed' ? 'selected' : ''}>${pl ? 'Odciągnięte mleko matki' : 'Expressed breast milk'}</option></select></label>` : ''}
+        <label style="display:grid;gap:5px">${pl ? 'Notatki' : 'Notes'}<textarea name="notes" rows="3">${_esc(current.notes || '')}</textarea></label>
+        <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" data-cancel>${pl ? 'Anuluj' : 'Cancel'}</button><button type="submit">${pl ? 'Zapisz' : 'Save'}</button></div>
+      </form>`;
+    root.append(dialog);
+    const form = dialog.querySelector('form');
+    const result = await new Promise(resolve => {
+      form.addEventListener('submit', event => { event.preventDefault(); if (!form.reportValidity()) return; resolve(Object.fromEntries(new FormData(form).entries())); }, { once:true });
+      dialog.querySelector('[data-cancel]').addEventListener('click', () => resolve(null), { once:true });
+      dialog.addEventListener('cancel', event => { event.preventDefault(); resolve(null); }, { once:true });
+      dialog.showModal();
+    });
+    dialog.close(); dialog.remove();
+    if (!result) return false;
+    const amountNumber = Number(result.amount), amountUnit = result.unit;
+    if (!this._validCalendarDay(result.date) || !/^\\d{2}:\\d{2}$/.test(result.time) || Number(result.time.slice(0,2)) > 23 || Number(result.time.slice(3,5)) > 59 || !Number.isFinite(amountNumber) || amountNumber <= 0 || !['ml','min'].includes(amountUnit) || current.type === 'bottle' && amountUnit !== 'ml') {
       this._showToast(pl ? 'Nieprawidłowe dane karmienia.' : 'Invalid feeding details.', 'info', 'feeding');
       return false;
     }
-    const updated = { ...current, date, time, amount, milkSource, notes,
-      timestamp: this._instantV545(date + 'T' + time, Date.now() + BABY_CLOCK_SKEW_MS) };
+    const amount = amountUnit === 'ml' ? amountNumber : amountNumber + ' min';
+    const timestamp = this._instantV545(result.date + 'T' + result.time, Date.now() + BABY_CLOCK_SKEW_MS);
+    const updated = { ...current, date:result.date, time:result.time, amount, notes:result.notes, timestamp };
+    if (current.type === 'bottle') updated.milkSource = result.milkSource;
     try {
       await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'feeding', record_id:String(id), entry:updated });
+      const linked = current.linkedId && (this.lactationData.get(baby) || []).find(entry => String(entry.linkedId) === String(current.linkedId));
+      if (linked?.id) {
+        const lactation = { ...linked, date:result.date, time:result.time, timestamp, ts:timestamp,
+          duration:amountUnit === 'min' ? amountNumber : linked.duration,
+          notes:(pl ? 'Auto z karmienia' : 'Auto from feeding') + (result.notes ? ' — ' + result.notes : '') };
+        await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'lactation', record_id:String(linked.id), entry:lactation });
+      }
       await this._loadBackendData('feeding');
+      if (linked?.id) await this._loadBackendData('lactation');
       return true;
     } catch (error) {
       this._refusedV545(error);
@@ -5440,44 +5476,34 @@ ${BABY_FAMILY_CSS}
     const type = read('feedingType');
     const date = read('feedingDate');
     const time = read('feedingTime');
-    const amount = read('feedingAmount');
+    const amountValue = read('feedingAmount');
+    const amountUnit = read('feedingAmountUnit') || 'ml';
     const milkSource = read('feedingMilkSource');
     const notes = read('feedingNotes');
-
-    if (!date || !time || !amount) {
-      alert(this._lang === 'pl' ? 'Wypełnij datę, godzinę i ilość/czas trwania' : 'Please fill in date, time and amount/duration');
+    const numericAmount = Number(amountValue);
+    if (!date || !time || !amountValue || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      alert(this._lang === 'pl' ? 'Wypełnij datę, godzinę oraz prawidłową ilość lub czas trwania' : 'Enter a valid date, time and amount or duration');
       return;
     }
-    if (type === 'bottle' && (!/^\d+(?:[.,]\d+)?\s*(?:ml)?$/i.test(amount.trim()) || Number(amount.replace(',', '.').match(/[\d.]+/)?.[0]) <= 0)) {
-      alert(this._lang === 'pl' ? 'Podaj prawidłową ilość mleka w ml' : 'Enter a valid milk amount in ml');
+    if (type === 'bottle' && amountUnit !== 'ml') {
+      alert(this._lang === 'pl' ? 'Karmienie butelką wymaga jednostki ml' : 'Bottle feeding requires ml');
       return;
     }
-
+    const amount = amountUnit === 'ml' ? numericAmount : numericAmount + ' min';
     const ts = this._instantV545(date + 'T' + time, Date.now() + BABY_CLOCK_SKEW_MS);
     const feeding = { type, time, date, amount, notes, timestamp: ts };
     if (type === 'bottle') feeding.milkSource = milkSource;
-
     const entries = [{ category: 'feeding', entry: feeding }];
-
     if (type === 'breast') {
       const linkId = 'link_' + Date.now();
       feeding.linkedId = linkId;
-      const durMatch = amount.match(/(\d+)\s*min/i);
-      const duration = durMatch ? parseInt(durMatch[1]) : parseInt(amount) || 0;
+      const duration = amountUnit === 'min' ? numericAmount : 0;
       const lactEntry = {
-        type: 'breastfeed',
-        time,
-        side: 'both',
-        duration,
-        amount: 0,
-        notes: (this._lang === 'pl' ? 'Auto z karmienia' : 'Auto from feeding') + (notes ? ' — ' + notes : ''),
-        date: this._wallV545(ts).slice(0, 10),
-        ts,
-        linkedId: linkId
+        type: 'breastfeed', time, side: 'both', duration, amount: 0, notes: (this._lang === 'pl' ? 'Auto z karmienia' : 'Auto from feeding') + (notes ? ' — ' + notes : ''),
+        date: this._wallV545(ts).slice(0, 10), ts, linkedId: linkId
       };
       entries.push({ category: 'lactation', entry: lactEntry });
     }
-
     return this._saveEntries(entries);
   }
 

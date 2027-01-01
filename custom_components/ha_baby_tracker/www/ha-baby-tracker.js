@@ -5320,6 +5320,9 @@ ${BABY_FAMILY_CSS}
     const rawAmount = String(current.amount ?? '');
     const amountMatch = rawAmount.match(/[0-9]+(?:[.,][0-9]+)?/);
     const unit = /min/i.test(rawAmount) ? 'min' : 'ml';
+    // Older Aiko imports stored the milk kind as a note instead of milkSource.
+    const legacyMilkSource = /(^|[|｜])\s*Mleko matki(\s*[|｜]|$)/i.test(String(current.notes || '')) ? 'expressed' : 'formula';
+    const initialMilkSource = current.milkSource === 'expressed' || (!current.milkSource && legacyMilkSource === 'expressed') ? 'expressed' : 'formula';
     const dialog = document.createElement('dialog');
     dialog.id = 'feedingEditDialog';
     dialog.style.cssText = 'width:min(440px,calc(100% - 32px));max-width:440px;border:1px solid var(--bento-border);border-radius:14px;padding:20px;background:var(--bento-card);color:var(--bento-text);';
@@ -5332,7 +5335,7 @@ ${BABY_FAMILY_CSS}
           <label style="display:grid;gap:5px">${pl ? 'Wartość' : 'Value'}<input name="amount" type="number" min="0.1" step="0.1" required inputmode="decimal" value="${_esc(amountMatch ? amountMatch[0].replace(',', '.') : '')}"></label>
           <label style="display:grid;gap:5px">${pl ? 'Jednostka' : 'Unit'}<select name="unit"><option value="ml" ${unit === 'ml' ? 'selected' : ''}>ml</option><option value="min" ${unit === 'min' ? 'selected' : ''}>${pl ? 'minuty' : 'minutes'}</option></select></label>
         </div>
-        ${current.type === 'bottle' ? `<label style="display:grid;gap:5px">${pl ? 'Rodzaj mleka' : 'Milk type'}<select name="milkSource"><option value="formula" ${current.milkSource !== 'expressed' ? 'selected' : ''}>${pl ? 'Modyfikowane' : 'Formula'}</option><option value="expressed" ${current.milkSource === 'expressed' ? 'selected' : ''}>${pl ? 'Odciągnięte mleko matki' : 'Expressed breast milk'}</option></select></label>` : ''}
+        ${current.type === 'bottle' ? `<label style="display:grid;gap:5px">${pl ? 'Rodzaj mleka' : 'Milk type'}<select name="milkSource"><option value="formula" ${initialMilkSource === 'formula' ? 'selected' : ''}>${pl ? 'Modyfikowane' : 'Formula'}</option><option value="expressed" ${initialMilkSource === 'expressed' ? 'selected' : ''}>${pl ? 'Odciągnięte mleko matki' : 'Expressed breast milk'}</option></select></label>` : ''}
         <label style="display:grid;gap:5px">${pl ? 'Notatki' : 'Notes'}<textarea name="notes" rows="3">${_esc(current.notes || '')}</textarea></label>
         <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" data-cancel>${pl ? 'Anuluj' : 'Cancel'}</button><button type="submit">${pl ? 'Zapisz' : 'Save'}</button></div>
       </form>`;
@@ -5347,13 +5350,14 @@ ${BABY_FAMILY_CSS}
     dialog.close(); dialog.remove();
     if (!result) return false;
     const amountNumber = Number(result.amount), amountUnit = result.unit;
-    if (!this._validCalendarDay(result.date) || !/^\\d{2}:\\d{2}$/.test(result.time) || Number(result.time.slice(0,2)) > 23 || Number(result.time.slice(3,5)) > 59 || !Number.isFinite(amountNumber) || amountNumber <= 0 || !['ml','min'].includes(amountUnit) || current.type === 'bottle' && amountUnit !== 'ml') {
+    if (!this._validCalendarDay(result.date) || !/^[0-9]{2}:[0-9]{2}$/.test(result.time) || Number(result.time.slice(0,2)) > 23 || Number(result.time.slice(3,5)) > 59 || !Number.isFinite(amountNumber) || amountNumber <= 0 || !['ml','min'].includes(amountUnit) || current.type === 'bottle' && amountUnit !== 'ml') {
       this._showToast(pl ? 'Nieprawidłowe dane karmienia.' : 'Invalid feeding details.', 'info', 'feeding');
       return false;
     }
     const amount = amountUnit === 'ml' ? amountNumber : amountNumber + ' min';
     const timestamp = this._instantV545(result.date + 'T' + result.time, Date.now() + BABY_CLOCK_SKEW_MS);
-    const updated = { ...current, date:result.date, time:result.time, amount, notes:result.notes, timestamp };
+    const cleanNotes = String(result.notes || '').replace(/^Mleko (?:matki|modyfikowane)(?:\s*[|｜]\s*)?/i, '').trim();
+    const updated = { ...current, date:result.date, time:result.time, amount, notes:cleanNotes, timestamp };
     if (current.type === 'bottle') updated.milkSource = result.milkSource;
     try {
       await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'feeding', record_id:String(id), entry:updated });

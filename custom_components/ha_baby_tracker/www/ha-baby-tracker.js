@@ -5321,9 +5321,9 @@ ${BABY_FAMILY_CSS}
     const amountMatch = rawAmount.match(/[0-9]+(?:[.,][0-9]+)?/);
     const unit = /min/i.test(rawAmount) ? 'min' : 'ml';
     const displayedClock = this._recentClockV53(current);
-    const initialTime = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(current.time || '').slice(0,5))
+    const initialTime = /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(current.time || '').slice(0,5))
       ? String(current.time).slice(0,5)
-      : /^([01]\\d|2[0-3]):[0-5]\\d$/.test(displayedClock) ? displayedClock : '12:00';
+      : /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(displayedClock) ? displayedClock : '12:00';
     // Older Aiko imports stored the milk kind as a note instead of milkSource.
     const legacyMilkSource = /(^|[|｜])\s*Mleko matki(\s*[|｜]|$)/i.test(String(current.notes || '')) ? 'expressed' : 'formula';
     const initialMilkSource = current.milkSource === 'expressed' || (!current.milkSource && legacyMilkSource === 'expressed') ? 'expressed' : 'formula';

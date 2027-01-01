@@ -5320,6 +5320,10 @@ ${BABY_FAMILY_CSS}
     const rawAmount = String(current.amount ?? '');
     const amountMatch = rawAmount.match(/[0-9]+(?:[.,][0-9]+)?/);
     const unit = /min/i.test(rawAmount) ? 'min' : 'ml';
+    const displayedClock = this._recentClockV53(current);
+    const initialTime = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(current.time || '').slice(0,5))
+      ? String(current.time).slice(0,5)
+      : /^([01]\\d|2[0-3]):[0-5]\\d$/.test(displayedClock) ? displayedClock : '12:00';
     // Older Aiko imports stored the milk kind as a note instead of milkSource.
     const legacyMilkSource = /(^|[|｜])\s*Mleko matki(\s*[|｜]|$)/i.test(String(current.notes || '')) ? 'expressed' : 'formula';
     const initialMilkSource = current.milkSource === 'expressed' || (!current.milkSource && legacyMilkSource === 'expressed') ? 'expressed' : 'formula';
@@ -5327,10 +5331,10 @@ ${BABY_FAMILY_CSS}
     dialog.id = 'feedingEditDialog';
     dialog.style.cssText = 'width:min(440px,calc(100% - 32px));max-width:440px;border:1px solid var(--bento-border);border-radius:14px;padding:20px;background:var(--bento-card);color:var(--bento-text);';
     dialog.innerHTML = `
-      <form style="display:grid;gap:12px">
+      <form novalidate style="display:grid;gap:12px">
         <h3 style="margin:0">${pl ? 'Edytuj karmienie' : 'Edit feeding'}</h3>
         <label style="display:grid;gap:5px">${pl ? 'Data' : 'Date'}<input name="date" type="date" required value="${_esc(current.date || this._entryLocalDay(current, this._historyZone()) || '')}"></label>
-        <label style="display:grid;gap:5px">${pl ? 'Godzina' : 'Time'}<input name="time" type="time" required value="${_esc(current.time || this._recentClockV53(current))}"></label>
+        <label style="display:grid;gap:5px">${pl ? 'Godzina' : 'Time'}<input name="time" type="time" required value="${_esc(initialTime)}"></label>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <label style="display:grid;gap:5px">${pl ? 'Wartość' : 'Value'}<input name="amount" type="number" min="0.1" step="0.1" required inputmode="decimal" value="${_esc(amountMatch ? amountMatch[0].replace(',', '.') : '')}"></label>
           <label style="display:grid;gap:5px">${pl ? 'Jednostka' : 'Unit'}<select name="unit"><option value="ml" ${unit === 'ml' ? 'selected' : ''}>ml</option><option value="min" ${unit === 'min' ? 'selected' : ''}>${pl ? 'minuty' : 'minutes'}</option></select></label>
@@ -5342,7 +5346,13 @@ ${BABY_FAMILY_CSS}
     root.append(dialog);
     const form = dialog.querySelector('form');
     const result = await new Promise(resolve => {
-      form.addEventListener('submit', event => { event.preventDefault(); if (!form.reportValidity()) return; resolve(Object.fromEntries(new FormData(form).entries())); }, { once:true });
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        const read = name => form.elements.namedItem(name)?.value ?? '';
+        resolve({ date:read('date'), time:read('time'), amount:read('amount'), unit:read('unit'),
+          milkSource:read('milkSource'), notes:read('notes') });
+      });
       dialog.querySelector('[data-cancel]').addEventListener('click', () => resolve(null), { once:true });
       dialog.addEventListener('cancel', event => { event.preventDefault(); resolve(null); }, { once:true });
       dialog.showModal();
@@ -5360,7 +5370,8 @@ ${BABY_FAMILY_CSS}
     const updated = { ...current, date:result.date, time:result.time, amount, notes:cleanNotes, timestamp };
     if (current.type === 'bottle') updated.milkSource = result.milkSource;
     try {
-      await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'feeding', record_id:String(id), entry:updated });
+      const saved = await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'feeding', record_id:String(id), entry:updated });
+      if (!saved?.entry || String(saved.entry.id) !== String(id)) throw new Error('Feeding update was not confirmed');
       const linked = current.linkedId && (this.lactationData.get(baby) || []).find(entry => String(entry.linkedId) === String(current.linkedId));
       if (linked?.id) {
         const lactation = { ...linked, date:result.date, time:result.time, timestamp, ts:timestamp,

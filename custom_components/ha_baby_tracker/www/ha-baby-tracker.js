@@ -5262,6 +5262,7 @@ ${BABY_FAMILY_CSS}
         <summary data-history-primary><time data-history-clock>${_esc(clock || '—')}</time><span><strong>${_esc(labels)}</strong>${concise ? ` · ${_esc(concise)}` : ''}</span></summary>
         <div data-history-exact><p>${_esc(this._historyDayLabelV53(row.day))} · ${_esc(this._historyClockV53(row, { exact:true }))}</p>
         ${row.sources.map(source => `<p><strong>${_esc(this._historyCategoryLabel(source.category))}</strong> · ${_esc(this._historyDetails(source))}</p>`).join('')}</div>
+        ${this._backendAvailable && row.category === 'feeding' && row.type === 'bottle' && row.sources[0].entry.id && this._featureAllowedV53('feeding','execute') ? '<div class="history-actions"><button type="button" data-history-action="edit" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Edytuj' : 'Edit') + '</button><button type="button" data-history-action="delete" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Usuń' : 'Delete') + '</button></div>' : ''}
         </details></article>`;
     }).join('') : `<p>${pl ? 'Brak wpisów w wybranym zakresie.' : 'No entries in the selected range.'}</p>`);
   }
@@ -5287,6 +5288,62 @@ ${BABY_FAMILY_CSS}
       this._setCalendarInputV53(this.shadowRoot.getElementById('historyTo'),'');
       this.updateHistoryDisplay();
     });
+    this.shadowRoot.getElementById('historyResults')?.addEventListener('click', event => {
+      const button = event.target.closest('[data-history-action]');
+      if (!button) return;
+      const action = button.dataset.historyAction, id = button.dataset.recordId;
+      if (action === 'edit') this._editMilkFeeding(id);
+      if (action === 'delete') this._deleteMilkFeeding(id);
+    });
+  }
+
+  async _editMilkFeeding(id) {
+    const pl = this._lang === 'pl', baby = this.getCurrentBaby();
+    const current = (this.feedingData.get(baby) || []).find(entry => String(entry.id) === String(id));
+    if (!current || !this._backendAvailable || !this._featureAllowedV53('feeding','execute')) return false;
+    const date = window.prompt(pl ? 'Data karmienia (RRRR-MM-DD)' : 'Feeding date (YYYY-MM-DD)', current.date || this._entryLocalDay(current, this._historyZone()) || '');
+    if (date === null) return false;
+    const time = window.prompt(pl ? 'Godzina (GG:MM)' : 'Time (HH:MM)', current.time || this._recentClockV53(current));
+    if (time === null) return false;
+    const amountText = window.prompt(pl ? 'Ilość mleka (ml)' : 'Milk amount (ml)', String(this._feedingVolume(current) ?? ''));
+    if (amountText === null) return false;
+    const amount = Number(amountText.trim().replace(',', '.'));
+    const source = window.prompt(pl ? 'Rodzaj mleka: formula lub expressed' : 'Milk type: formula or expressed', current.milkSource || 'formula');
+    if (source === null) return false;
+    const milkSource = source.trim().toLowerCase();
+    const notes = window.prompt(pl ? 'Notatki' : 'Notes', current.notes || '');
+    if (notes === null) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || !Number.isFinite(amount) || amount <= 0 || !['formula','expressed'].includes(milkSource)) {
+      this._showToast(pl ? 'Nieprawidłowe dane karmienia.' : 'Invalid feeding details.', 'info', 'feeding');
+      return false;
+    }
+    const updated = { ...current, date, time, amount, milkSource, notes,
+      timestamp: this._instantV545(date + 'T' + time, Date.now() + BABY_CLOCK_SKEW_MS) };
+    try {
+      await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'feeding', record_id:String(id), entry:updated });
+      await this._loadBackendData('feeding');
+      return true;
+    } catch (error) {
+      this._refusedV545(error);
+      this._showToast(pl ? 'Nie udało się zaktualizować karmienia.' : 'Could not update feeding.', 'error', 'feeding');
+      return false;
+    }
+  }
+
+  async _deleteMilkFeeding(id) {
+    const pl = this._lang === 'pl', baby = this.getCurrentBaby();
+    if (!this._backendAvailable || !this._featureAllowedV53('feeding','execute')) return false;
+    if (!window.confirm(pl ? 'Usunąć ten wpis karmienia?' : 'Delete this feeding record?')) return false;
+    try {
+      const result = await this.hass.callWS({ type:'ha_baby_tracker/delete_entry', entry_id:baby, category:'feeding', record_id:String(id) });
+      if (!result?.deleted) throw new Error('Delete was not confirmed');
+      await this._loadBackendData('feeding');
+      return true;
+    } catch (error) {
+      this._refusedV545(error);
+      this._showToast(pl ? 'Nie udało się usunąć karmienia.' : 'Could not delete feeding.', 'error', 'feeding');
+      return false;
+    }
   }
 
   _localDateTimeInput(date) {

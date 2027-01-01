@@ -5137,6 +5137,11 @@ ${BABY_FAMILY_CSS}
       const side = _asText(entry.side);
       parts.push(Object.hasOwn(sideLabels, side) ? sideLabels[side] : side);
     }
+    if (category === 'feeding' && entry.type === 'bottle' && entry.milkSource) {
+      const milkLabels = { formula: this._lang === 'pl' ? 'Mleko modyfikowane' : 'Formula',
+        expressed: this._lang === 'pl' ? 'Mleko odciągnięte' : 'Expressed breast milk' };
+      parts.push(milkLabels[entry.milkSource] || _asText(entry.milkSource));
+    }
     if (Object.hasOwn(entry, 'duration')) parts.push(`${this._knownNumber(entry.duration) === null ? (pl ? 'Brak czasu' : 'Missing duration') : this._displayNumber(this._knownNumber(entry.duration))} ${category === 'bf_sessions' ? 's' : 'min'}`);
     if (Object.hasOwn(entry, 'amount')) {
       const amount = _asText(entry.amount);

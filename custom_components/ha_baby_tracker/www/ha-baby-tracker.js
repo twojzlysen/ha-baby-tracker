@@ -5274,7 +5274,7 @@ ${BABY_FAMILY_CSS}
         <summary data-history-primary><time data-history-clock>${_esc(clock || '—')}</time><span><strong>${_esc(labels)}</strong>${concise ? ` · ${_esc(concise)}` : ''}</span></summary>
         <div data-history-exact><p>${_esc(this._historyDayLabelV53(row.day))} · ${_esc(this._historyClockV53(row, { exact:true }))}</p>
         ${row.sources.map(source => `<p><strong>${_esc(this._historyCategoryLabel(source.category))}</strong> · ${_esc(this._historyDetails(source))}</p>`).join('')}</div>
-        ${this._backendAvailable && row.category === 'feeding' && ['bottle','breast'].includes(row.type) && row.sources[0].entry.id && this._featureAllowedV53('feeding','execute') ? '<div class="history-actions"><button type="button" data-history-action="edit" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Edytuj' : 'Edit') + '</button><button type="button" data-history-action="delete" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Usuń' : 'Delete') + '</button></div>' : ''}
+        ${this._backendAvailable && row.category === 'feeding' && ['bottle','breast'].includes(row.type) && row.sources[0].entry.id && this._featureAllowedV53('feeding','execute') ? '<div class="history-actions"><button type="button" data-history-action="edit" data-record-category="feeding" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Edytuj' : 'Edit') + '</button><button type="button" data-history-action="delete" data-record-category="feeding" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Usuń' : 'Delete') + '</button></div>' : this._backendAvailable && row.category === 'lactation' && row.sources[0].entry.id && this._featureAllowedV53('lactation','execute') ? '<div class="history-actions"><button type="button" data-history-action="edit" data-record-category="lactation" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Edytuj' : 'Edit') + '</button><button type="button" data-history-action="delete" data-record-category="lactation" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Usuń' : 'Delete') + '</button></div>' : ''}
         </details></article>`;
     }).join('') : `<p>${pl ? 'Brak wpisów w wybranym zakresie.' : 'No entries in the selected range.'}</p>`);
   }
@@ -5303,9 +5303,11 @@ ${BABY_FAMILY_CSS}
     this.shadowRoot.getElementById('historyResults')?.addEventListener('click', event => {
       const button = event.target.closest('[data-history-action]');
       if (!button) return;
-      const action = button.dataset.historyAction, id = button.dataset.recordId;
-      if (action === 'edit') this._editMilkFeeding(id);
-      if (action === 'delete') this._deleteMilkFeeding(id);
+      const action = button.dataset.historyAction, id = button.dataset.recordId, category = button.dataset.recordCategory || 'feeding';
+      if (category === 'lactation' && action === 'edit') this._editLactation(id);
+      else if (category === 'lactation' && action === 'delete') this._deleteLactation(id);
+      else if (action === 'edit') this._editMilkFeeding(id);
+      else if (action === 'delete') this._deleteMilkFeeding(id);
     });
   }
 
@@ -5391,6 +5393,99 @@ ${BABY_FAMILY_CSS}
     } catch (error) {
       this._refusedV545(error);
       this._showToast(pl ? 'Nie udało się usunąć karmienia.' : 'Could not delete feeding.', 'error', 'feeding');
+      return false;
+    }
+  }
+
+  async _editLactation(id) {
+    const pl = this._lang === 'pl', baby = this.getCurrentBaby();
+    const current = (this.lactationData.get(baby) || []).find(entry => String(entry.id) === String(id));
+    if (!current || !this._backendAvailable || !this._featureAllowedV53('lactation','execute')) return false;
+    const root = this.shadowRoot;
+    root.querySelector('#lactationEditDialog')?.remove();
+    const types = [['breastfeed', pl ? 'Karmienie piersią' : 'Breastfeeding'], ['pump', pl ? 'Odciąganie' : 'Pumping'],
+      ['manual', pl ? 'Ręczne odciąganie' : 'Hand expression'], ['supplement', pl ? 'Suplementacja' : 'Supplementation']];
+    const knownType = types.some(([value]) => value === current.type);
+    const typeOptions = types.map(([value,label]) => `<option value="${value}" ${current.type === value ? 'selected' : ''}>${label}</option>`).join('')
+      + (!knownType && current.type ? `<option value="${_esc(current.type)}" selected>${_esc(current.type)}</option>` : '');
+    const sides = [['left',this._t.sideLeft],['right',this._t.sideRight],['both',this._t.sideBoth]];
+    const knownSide = sides.some(([value]) => value === current.side);
+    const sideOptions = sides.map(([value,label]) => `<option value="${value}" ${current.side === value ? 'selected' : ''}>${label}</option>`).join('')
+      + (!knownSide && current.side ? `<option value="${_esc(current.side)}" selected>${_esc(current.side)}</option>` : '');
+    const dialog = document.createElement('dialog');
+    dialog.id = 'lactationEditDialog';
+    dialog.style.cssText = 'width:min(440px,calc(100% - 32px));max-width:440px;border:1px solid var(--bento-border);border-radius:14px;padding:20px;background:var(--bento-card);color:var(--bento-text);';
+    dialog.innerHTML = `
+      <form style="display:grid;gap:12px">
+        <h3 style="margin:0">${pl ? 'Edytuj wpis laktacji' : 'Edit lactation entry'}</h3>
+        <label style="display:grid;gap:5px">${pl ? 'Typ' : 'Type'}<select name="type">${typeOptions}</select></label>
+        <label style="display:grid;gap:5px">${pl ? 'Data' : 'Date'}<input name="date" type="date" required value="${_esc(current.date || this._entryLocalDay(current, this._historyZone()) || '')}"></label>
+        <label style="display:grid;gap:5px">${pl ? 'Godzina' : 'Time'}<input name="time" type="time" required value="${_esc(current.time || this._recentClockV53(current))}"></label>
+        <label style="display:grid;gap:5px">${pl ? 'Strona' : 'Side'}<select name="side">${sideOptions}</select></label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <label style="display:grid;gap:5px">${pl ? 'Czas trwania (min)' : 'Duration (min)'}<input name="duration" type="number" min="0" step="1" inputmode="numeric" value="${_esc(current.duration ?? '')}"></label>
+          <label style="display:grid;gap:5px">${pl ? 'Ilość (ml)' : 'Amount (ml)'}<input name="amount" type="number" min="0" step="1" inputmode="numeric" value="${_esc(current.amount ?? '')}"></label>
+        </div>
+        <label style="display:grid;gap:5px">${pl ? 'Notatki' : 'Notes'}<textarea name="notes" rows="3">${_esc(current.notes || '')}</textarea></label>
+        <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" data-cancel>${pl ? 'Anuluj' : 'Cancel'}</button><button type="submit">${pl ? 'Zapisz' : 'Save'}</button></div>
+      </form>`;
+    root.append(dialog);
+    const form = dialog.querySelector('form');
+    const result = await new Promise(resolve => {
+      form.addEventListener('submit', event => { event.preventDefault(); if (!form.reportValidity()) return; resolve(Object.fromEntries(new FormData(form).entries())); }, { once:true });
+      dialog.querySelector('[data-cancel]').addEventListener('click', () => resolve(null), { once:true });
+      dialog.addEventListener('cancel', event => { event.preventDefault(); resolve(null); }, { once:true });
+      dialog.showModal();
+    });
+    dialog.close(); dialog.remove();
+    if (!result) return false;
+    const duration = result.duration === '' ? 0 : Number(result.duration);
+    const amount = result.amount === '' ? 0 : Number(result.amount);
+    if (!this._validCalendarDay(result.date) || !/^\d{2}:\d{2}$/.test(result.time)
+      || Number(result.time.slice(0,2)) > 23 || Number(result.time.slice(3,5)) > 59
+      || !Number.isInteger(duration) || duration < 0 || !Number.isInteger(amount) || amount < 0) {
+      this._showToast(pl ? 'Nieprawidłowe dane laktacji.' : 'Invalid lactation details.', 'info', 'lactation');
+      return false;
+    }
+    const timestamp = this._instantV545(result.date + 'T' + result.time, Date.now() + BABY_CLOCK_SKEW_MS);
+    const updated = { ...current, type:result.type, side:result.side, date:result.date, time:result.time,
+      duration, amount, notes:result.notes, timestamp, ts:timestamp };
+    try {
+      await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'lactation', record_id:String(id), entry:updated });
+      const linked = current.linkedId && (this.feedingData.get(baby) || []).find(entry => String(entry.linkedId) === String(current.linkedId));
+      if (linked?.id) {
+        const feed = { ...linked, time:result.time, timestamp, amount:duration ? duration + ' min' : '', notes:(pl ? 'Auto z laktacji' : 'Auto from lactation') + (result.notes ? ' — ' + result.notes : '') };
+        await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'feeding', record_id:String(linked.id), entry:feed });
+      }
+      await this._loadBackendData('lactation');
+      if (linked?.id) await this._loadBackendData('feeding');
+      return true;
+    } catch (error) {
+      this._refusedV545(error);
+      this._showToast(pl ? 'Nie udało się zaktualizować wpisu laktacji.' : 'Could not update lactation entry.', 'error', 'lactation');
+      return false;
+    }
+  }
+
+  async _deleteLactation(id) {
+    const pl = this._lang === 'pl', baby = this.getCurrentBaby();
+    if (!this._backendAvailable || !this._featureAllowedV53('lactation','execute')) return false;
+    if (!window.confirm(pl ? 'Usunąć ten wpis laktacji?' : 'Delete this lactation entry?')) return false;
+    try {
+      const current = (this.lactationData.get(baby) || []).find(entry => String(entry.id) === String(id));
+      const linked = current?.linkedId && (this.feedingData.get(baby) || []).find(entry => String(entry.linkedId) === String(current.linkedId));
+      const result = await this.hass.callWS({ type:'ha_baby_tracker/delete_entry', entry_id:baby, category:'lactation', record_id:String(id) });
+      if (!result?.deleted) throw new Error('Delete was not confirmed');
+      if (linked?.id) {
+        const feedingResult = await this.hass.callWS({ type:'ha_baby_tracker/delete_entry', entry_id:baby, category:'feeding', record_id:String(linked.id) });
+        if (!feedingResult?.deleted) throw new Error('Linked feeding deletion was not confirmed');
+      }
+      await this._loadBackendData('lactation');
+      if (linked?.id) await this._loadBackendData('feeding');
+      return true;
+    } catch (error) {
+      this._refusedV545(error);
+      this._showToast(pl ? 'Nie udało się usunąć wpisu laktacji.' : 'Could not delete lactation entry.', 'error', 'lactation');
       return false;
     }
   }

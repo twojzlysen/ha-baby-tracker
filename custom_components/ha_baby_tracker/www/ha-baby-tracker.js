@@ -4303,7 +4303,8 @@ ${BABY_FAMILY_CSS}
           </div>
 
           <div style="margin-top:20px">
-            <h3 style="margin:0 0 12px;font-size:16px;font-weight:600">${this._lang === 'pl' ? 'Dzisiejsze mleko' : 'Today’s milk'}</h3>
+            <h3 style="margin:0 0 12px;font-size:16px;font-weight:600">${this._lang === 'pl' ? 'Podsumowanie mleka' : 'Milk summary'}</h3>
+            <div class="form-group"><label class="form-label" for="feedingStatsDate">${this._lang === 'pl' ? 'Dzień' : 'Day'}</label><input type="date" id="feedingStatsDate"></div>
             <div class="stats-grid" id="feedingMilkStats">
               <div class="stat-card"><div class="stat-value" id="feedingFormulaMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Modyfikowane' : 'Formula'}</div></div>
               <div class="stat-card"><div class="stat-value" id="feedingExpressedMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Odciągnięte' : 'Expressed'}</div></div>
@@ -4821,6 +4822,10 @@ ${BABY_FAMILY_CSS}
     const updateMilkVisibility = () => { if (milkGroup) milkGroup.style.display = milkType?.value === 'bottle' ? '' : 'none'; };
     milkType?.addEventListener('change', updateMilkVisibility);
     updateMilkVisibility();
+    shadowRoot.getElementById('feedingStatsDate')?.addEventListener('change', event => {
+      this._feedingStatsDate = this._validCalendarDay(event.target.value) || this._entryLocalDay({timestamp:Date.now()}, this._historyZone());
+      this.updateFeedingList();
+    });
 
     for (const name of ['Feeding', 'Lactation', 'Diapers', 'Growth']) {
       shadowRoot.getElementById(`add${name}Btn`)?.addEventListener('click', () => this['add' + name]());
@@ -5776,9 +5781,12 @@ ${BABY_FAMILY_CSS}
     const feedings = this.feedingData.get(baby) || [];
     const icons = { breast: '🤱', bottle: '🍼', solid: '🥣' };
     const zone = this._recordZoneV545(), today = this._entryLocalDay({timestamp:Date.now()}, zone.name);
+    const dateField = this.shadowRoot.getElementById('feedingStatsDate');
+    this._feedingStatsDate = this._validCalendarDay(this._feedingStatsDate) || today;
+    if (dateField) dateField.value = this._feedingStatsDate;
     const totals = { formula:0, expressed:0, total:0 };
     feedings.forEach(entry => {
-      if (entry.type !== 'bottle' || this._recordTimeV545(entry, zone).day !== today) return;
+      if (entry.type !== 'bottle' || this._recordTimeV545(entry, zone).day !== this._feedingStatsDate) return;
       const volume = this._feedingVolume(entry);
       if (volume === null) return;
       totals.total += volume;

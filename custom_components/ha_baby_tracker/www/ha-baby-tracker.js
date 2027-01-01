@@ -582,7 +582,7 @@ function _bindFamilyNavigation(card, restoreFocus=null) {
 
 
 // Preserve only manual record forms, not model-owned history filters or settings.
-const BABY_MANUAL_FIELDS = ['feedingType','feedingDate','feedingTime','feedingMilkSource','feedingAmount','feedingNotes',
+const BABY_MANUAL_FIELDS = ['feedingType','feedingDate','feedingTime','feedingMilkSource','feedingAmount','feedingAmountUnit','feedingNotes',
   'lactationType','lactationTime','lactationSide','lactationDuration','lactationAmount','lactationNotes',
   'diapersType','diapersTime','diapersNotes','sleepFromTime','sleepToTime','sleepDate',
   'growthType','growthValue','growthDate'];
@@ -5377,9 +5377,16 @@ ${BABY_FAMILY_CSS}
     if (!this._backendAvailable || !this._featureAllowedV53('feeding','execute')) return false;
     if (!window.confirm(pl ? 'Usunąć ten wpis karmienia?' : 'Delete this feeding record?')) return false;
     try {
+      const current = (this.feedingData.get(baby) || []).find(entry => String(entry.id) === String(id));
+      const linked = current?.linkedId && (this.lactationData.get(baby) || []).find(entry => String(entry.linkedId) === String(current.linkedId));
       const result = await this.hass.callWS({ type:'ha_baby_tracker/delete_entry', entry_id:baby, category:'feeding', record_id:String(id) });
       if (!result?.deleted) throw new Error('Delete was not confirmed');
+      if (linked?.id) {
+        const lactationResult = await this.hass.callWS({ type:'ha_baby_tracker/delete_entry', entry_id:baby, category:'lactation', record_id:String(linked.id) });
+        if (!lactationResult?.deleted) throw new Error('Linked lactation deletion was not confirmed');
+      }
       await this._loadBackendData('feeding');
+      if (linked?.id) await this._loadBackendData('lactation');
       return true;
     } catch (error) {
       this._refusedV545(error);

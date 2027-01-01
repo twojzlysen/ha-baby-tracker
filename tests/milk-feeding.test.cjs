@@ -23,6 +23,7 @@ test('milk source selector is shown only for bottle feedings', () => {
   try {
     card.selectedTab = 'feeding'; card.renderCard();
     const type = card.shadowRoot.getElementById('feedingType');
+    assert.equal(type.value, 'bottle');
     const group = card.shadowRoot.getElementById('feedingMilkSourceGroup');
     assert.equal(group.style.display, 'none');
     type.value = 'bottle'; type.dispatchEvent(new dom.window.Event('change'));
@@ -51,17 +52,28 @@ test('today milk totals separate formula and expressed milk and include both in 
   } finally { dom.window.close(); }
 });
 
-test('editing a bottle feeding sends a complete update and refreshes the feeding data', async () => {
+test('editing a bottle feeding uses one dialog and sends the update payload', async () => {
   const { dom, card } = fixture();
   try {
     card.feedingData.set('a', [{ id: 'feed-1', type: 'bottle', milkSource: 'formula', amount: 80,
       date: '2026-12-30', time: '10:15', timestamp: Date.parse('2026-12-30T09:15:00Z'), notes: 'old' }]);
-    const answers = ['2026-12-31', '11:20', '95', 'expressed', 'updated'];
-    dom.window.prompt = () => answers.shift();
+    dom.window.HTMLDialogElement.prototype.showModal = function () {};
+    dom.window.HTMLDialogElement.prototype.close = function () {};
     let request;
     card._loadBackendData = async category => { assert.equal(category, 'feeding'); };
     card.hass.callWS = async value => { request = value; return { entry: value.entry }; };
-    await card._editMilkFeeding('feed-1');
+    const pending = card._editMilkFeeding('feed-1');
+    await new Promise(resolve => dom.window.setTimeout(resolve, 0));
+    const dialog = card.shadowRoot.getElementById('feedingEditDialog');
+    assert.ok(dialog);
+    dialog.querySelector('[name="date"]').value = '2026-12-31';
+    dialog.querySelector('[name="time"]').value = '11:20';
+    dialog.querySelector('[name="amount"]').value = '95';
+    dialog.querySelector('[name="unit"]').value = 'ml';
+    dialog.querySelector('[name="milkSource"]').value = 'expressed';
+    dialog.querySelector('[name="notes"]').value = 'updated';
+    dialog.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await pending;
     assert.equal(request.type, 'ha_baby_tracker/update_entry');
     assert.equal(request.category, 'feeding');
     assert.equal(request.record_id, 'feed-1');
@@ -118,11 +130,12 @@ test('bottle amount validation accepts ml suffixes and rejects malformed volumes
     root.getElementById('feedingDate').value = '2026-12-31';
     root.getElementById('feedingTime').value = '10:30';
     root.getElementById('feedingMilkSource').value = 'expressed';
-    root.getElementById('feedingAmount').value = '90 ml';
+    root.getElementById('feedingAmount').value = '90';
+    root.getElementById('feedingAmountUnit').value = 'ml';
     await card.addFeeding();
     assert.equal(saved.length, 1);
     assert.equal(saved[0][0].entry.milkSource, 'expressed');
-    root.getElementById('feedingAmount').value = '90x ml';
+    root.getElementById('feedingAmount').value = '90x';
     await card.addFeeding();
     assert.equal(saved.length, 1);
     assert.equal(alerts.length, 1);

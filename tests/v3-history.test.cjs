@@ -315,3 +315,73 @@ for (const lang of ['en','pl']) test(`history keeps both active timers visible a
     card._historyLoadFailed=false;card.sleepStartTime=null;card.sleepTimer=null;card._bfStartTime=null;card._bfTimer=null;card.updateAllDisplays();assert.equal(status.hidden,true);
   } finally { dom.window.close(); }
 });
+
+test('history exposes edit and delete actions for standalone lactation entries', () => {
+  const { dom, card } = fixture('pl');
+  try {
+    card.lactationData.set('a', [{ id:'pump-1', type:'pump', side:'left', date:'2026-12-31', time:'10:15', duration:15, amount:80 }]);
+    card.renderCard();
+    const row = card.shadowRoot.querySelector('[data-history-row]');
+    assert.ok(row);
+    assert.equal(row.querySelectorAll('[data-record-category="lactation"][data-history-action="edit"]').length, 1);
+    assert.equal(row.querySelectorAll('[data-record-category="lactation"][data-history-action="delete"]').length, 1);
+    assert.match(row.textContent, /Edytuj/);
+    assert.match(row.textContent, /Usuń/);
+  } finally { dom.window.close(); }
+});
+
+test('editing a lactation entry updates its complete record and refreshes lactation data', async () => {
+  const { dom, card } = fixture('pl');
+  try {
+    card.lactationData.set('a', [{ id:'pump-1', type:'pump', side:'left', date:'2026-12-31', time:'10:15',
+      duration:15, amount:80, notes:'old', ts:Date.parse('2026-12-31T09:15:00Z') }]);
+    dom.window.HTMLDialogElement.prototype.showModal = function () {};
+    dom.window.HTMLDialogElement.prototype.close = function () {};
+    const requests = [], refreshed = [];
+    card._loadBackendData = async category => { refreshed.push(category); };
+    card.hass.callWS = async request => { requests.push(request); return { entry:request.entry }; };
+    const pending = card._editLactation('pump-1');
+    await new Promise(resolve => dom.window.setTimeout(resolve, 0));
+    const dialog = card.shadowRoot.getElementById('lactationEditDialog');
+    assert.ok(dialog);
+    dialog.querySelector('[name="type"]').value = 'manual';
+    dialog.querySelector('[name="date"]').value = '2027-01-01';
+    dialog.querySelector('[name="time"]').value = '11:20';
+    dialog.querySelector('[name="side"]').value = 'both';
+    dialog.querySelector('[name="duration"]').value = '22';
+    dialog.querySelector('[name="amount"]').value = '95';
+    dialog.querySelector('[name="notes"]').value = 'updated';
+    dialog.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles:true, cancelable:true }));
+    await pending;
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].type, 'ha_baby_tracker/update_entry');
+    assert.equal(requests[0].category, 'lactation');
+    assert.equal(requests[0].record_id, 'pump-1');
+    assert.equal(requests[0].entry.type, 'manual');
+    assert.equal(requests[0].entry.side, 'both');
+    assert.equal(requests[0].entry.date, '2027-01-01');
+    assert.equal(requests[0].entry.time, '11:20');
+    assert.equal(requests[0].entry.duration, 22);
+    assert.equal(requests[0].entry.amount, 95);
+    assert.equal(requests[0].entry.notes, 'updated');
+    assert.deepEqual(refreshed, ['lactation']);
+  } finally { dom.window.close(); }
+});
+
+test('deleting a lactation entry removes the record and refreshes lactation data', async () => {
+  const { dom, card } = fixture('pl');
+  try {
+    card.lactationData.set('a', [{ id:'pump-2', type:'pump', side:'right', date:'2026-12-31', time:'12:00' }]);
+    dom.window.confirm = () => true;
+    const requests = [], refreshed = [];
+    card._loadBackendData = async category => { refreshed.push(category); };
+    card.hass.callWS = async request => { requests.push(request); return { deleted:true }; };
+    assert.equal(await card._deleteLactation('pump-2'), true);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].type, 'ha_baby_tracker/delete_entry');
+    assert.equal(requests[0].category, 'lactation');
+    assert.equal(requests[0].record_id, 'pump-2');
+    assert.deepEqual(refreshed, ['lactation']);
+  } finally { dom.window.close(); }
+});
+

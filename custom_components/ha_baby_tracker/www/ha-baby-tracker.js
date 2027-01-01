@@ -4308,6 +4308,7 @@ ${BABY_FAMILY_CSS}
             <div class="stats-grid" id="feedingMilkStats">
               <div class="stat-card"><div class="stat-value" id="feedingFormulaMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Modyfikowane' : 'Formula'}</div></div>
               <div class="stat-card"><div class="stat-value" id="feedingExpressedMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Odciągnięte' : 'Expressed'}</div></div>
+              <div class="stat-card"><div class="stat-value" id="feedingUnknownMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Nieokreślone' : 'Unspecified'}</div></div>
               <div class="stat-card"><div class="stat-value" id="feedingTotalMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Łącznie' : 'Total'}</div></div>
             </div>
             <h3 style="margin:20px 0 12px;font-size:16px;font-weight:600">${this._lang === 'pl' ? 'Ostatnie karmienia' : 'Recent Feedings'}</h3>
@@ -5784,7 +5785,7 @@ ${BABY_FAMILY_CSS}
     const dateField = this.shadowRoot.getElementById('feedingStatsDate');
     this._feedingStatsDate = this._validCalendarDay(this._feedingStatsDate) || today;
     if (dateField) dateField.value = this._feedingStatsDate;
-    const totals = { formula:0, expressed:0, total:0 };
+    const totals = { formula:0, expressed:0, unknown:0, total:0 };
     feedings.forEach(entry => {
       if (entry.type !== 'bottle' || this._recordTimeV545(entry, zone).day !== this._feedingStatsDate) return;
       const volume = this._feedingVolume(entry);
@@ -5792,9 +5793,11 @@ ${BABY_FAMILY_CSS}
       totals.total += volume;
       if (entry.milkSource === 'formula') totals.formula += volume;
       if (entry.milkSource === 'expressed') totals.expressed += volume;
+      if (!['formula','expressed'].includes(entry.milkSource)) totals.unknown += volume;
     });
     this._writeTextV541(this.shadowRoot.getElementById('feedingFormulaMl'), this._displayNumber(totals.formula) + ' ml');
     this._writeTextV541(this.shadowRoot.getElementById('feedingExpressedMl'), this._displayNumber(totals.expressed) + ' ml');
+    this._writeTextV541(this.shadowRoot.getElementById('feedingUnknownMl'), this._displayNumber(totals.unknown) + ' ml');
     this._writeTextV541(this.shadowRoot.getElementById('feedingTotalMl'), this._displayNumber(totals.total) + ' ml');
 
     if (feedings.length === 0) {

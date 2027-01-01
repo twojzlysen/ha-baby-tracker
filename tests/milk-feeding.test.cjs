@@ -87,3 +87,22 @@ test('deleting a bottle feeding uses the backend delete command and refreshes', 
     assert.equal(refreshed, true);
   } finally { dom.window.close(); }
 });
+
+test('daily milk summary can be switched to a previous date', () => {
+  const { dom, card } = fixture();
+  try {
+    card.selectedTab = 'feeding';
+    card.feedingData.set('a', [
+      { type: 'bottle', milkSource: 'formula', amount: 110, date: '2026-12-30', timestamp: Date.parse('2026-12-30T08:00:00Z') },
+      { type: 'bottle', milkSource: 'expressed', amount: 45, date: '2026-12-30', timestamp: Date.parse('2026-12-30T09:00:00Z') },
+      { type: 'bottle', milkSource: 'formula', amount: 70, date: '2026-12-31', timestamp: Date.parse('2026-12-31T08:00:00Z') },
+    ]);
+    card.renderCard();
+    const date = card.shadowRoot.getElementById('feedingStatsDate');
+    date.value = '2026-12-30';
+    date.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(card.shadowRoot.getElementById('feedingFormulaMl').textContent, '110 ml');
+    assert.equal(card.shadowRoot.getElementById('feedingExpressedMl').textContent, '45 ml');
+    assert.equal(card.shadowRoot.getElementById('feedingTotalMl').textContent, '155 ml');
+  } finally { dom.window.close(); }
+});

@@ -391,7 +391,7 @@ test('editing imported Aiko bottle feeds accepts time and infers breast milk fro
   const { dom, card } = fixture('pl');
   try {
     card.feedingData.set('a', [{ id:'aiko-bottle-19', type:'bottle', amount:'90 ml',
-      date:'2026-12-31', time:'10:15', notes:'Mleko matki | porcja z zamrażarki' }]);
+      date:'2026-12-31', notes:'Mleko matki | porcja z zamrażarki' }]);
     dom.window.HTMLDialogElement.prototype.showModal = function () {};
     dom.window.HTMLDialogElement.prototype.close = function () {};
     const requests = [], refreshed = [];
@@ -401,6 +401,7 @@ test('editing imported Aiko bottle feeds accepts time and infers breast milk fro
     await new Promise(resolve => dom.window.setTimeout(resolve, 0));
     const dialog = card.shadowRoot.getElementById('feedingEditDialog');
     assert.ok(dialog);
+    assert.match(dialog.querySelector('[name="time"]').value, /^[0-2][0-9]:[0-5][0-9]$/);
     assert.equal(dialog.querySelector('[name="milkSource"]').value, 'expressed');
     dialog.querySelector('[name="date"]').value = '2027-01-01';
     dialog.querySelector('[name="time"]').value = '11:20';

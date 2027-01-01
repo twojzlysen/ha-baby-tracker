@@ -106,3 +106,25 @@ test('daily milk summary can be switched to a previous date', () => {
     assert.equal(card.shadowRoot.getElementById('feedingTotalMl').textContent, '155 ml');
   } finally { dom.window.close(); }
 });
+
+test('bottle amount validation accepts ml suffixes and rejects malformed volumes', async () => {
+  const { dom, card } = fixture();
+  try {
+    card.selectedTab = 'feeding'; card.renderCard();
+    const root = card.shadowRoot, saved = [], alerts = [];
+    dom.window.alert = message => alerts.push(message);
+    card._saveEntries = async entries => { saved.push(entries); return true; };
+    root.getElementById('feedingType').value = 'bottle';
+    root.getElementById('feedingDate').value = '2026-12-31';
+    root.getElementById('feedingTime').value = '10:30';
+    root.getElementById('feedingMilkSource').value = 'expressed';
+    root.getElementById('feedingAmount').value = '90 ml';
+    await card.addFeeding();
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0][0].entry.milkSource, 'expressed');
+    root.getElementById('feedingAmount').value = '90x ml';
+    await card.addFeeding();
+    assert.equal(saved.length, 1);
+    assert.equal(alerts.length, 1);
+  } finally { dom.window.close(); }
+});

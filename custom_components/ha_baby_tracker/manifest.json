@@ -1,6 +1,6 @@
 {
   "domain": "ha_baby_tracker",
-  "name": "Baby Tracker",
+  "name": "Śledzenie karmienia",
   "codeowners": [
     "@MacSiem"
   ],

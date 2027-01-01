@@ -5358,7 +5358,7 @@ ${BABY_FAMILY_CSS}
       const linked = current.linkedId && (this.lactationData.get(baby) || []).find(entry => String(entry.linkedId) === String(current.linkedId));
       if (linked?.id) {
         const lactation = { ...linked, date:result.date, time:result.time, timestamp, ts:timestamp,
-          duration:amountUnit === 'min' ? amountNumber : linked.duration,
+          duration:amountUnit === 'min' ? amountNumber : 0,
           notes:(pl ? 'Auto z karmienia' : 'Auto from feeding') + (result.notes ? ' — ' + result.notes : '') };
         await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'lactation', record_id:String(linked.id), entry:lactation });
       }

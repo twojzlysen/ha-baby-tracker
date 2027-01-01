@@ -6801,7 +6801,7 @@ ${BABY_FAMILY_CSS}
     const duration = parseInt(read('lactationDuration')) || 0;
     const amount = parseInt(read('lactationAmount')) || 0;
     const notes = read('lactationNotes') || '';
-    const entry = { type, time, side, duration, amount, notes, date: this._wallV545(ts).slice(0, 10), ts };
+    const entry = { type, time, side, duration, amount, notes, date: this._wallV545(ts).slice(0, 10), timestamp: ts, ts };
 
     const entries = [{ category: 'lactation', entry }];
 

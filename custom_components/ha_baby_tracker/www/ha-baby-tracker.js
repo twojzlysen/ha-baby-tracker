@@ -582,7 +582,7 @@ function _bindFamilyNavigation(card, restoreFocus=null) {
 
 
 // Preserve only manual record forms, not model-owned history filters or settings.
-const BABY_MANUAL_FIELDS = ['feedingType','feedingTime','feedingAmount','feedingNotes',
+const BABY_MANUAL_FIELDS = ['feedingType','feedingDate','feedingTime','feedingMilkSource','feedingAmount','feedingNotes',
   'lactationType','lactationTime','lactationSide','lactationDuration','lactationAmount','lactationNotes',
   'diapersType','diapersTime','diapersNotes','sleepFromTime','sleepToTime','sleepDate',
   'growthType','growthValue','growthDate'];
@@ -609,7 +609,7 @@ const BABY_NOTES = new Map();
 // The last message of a card; a new card says it again.
 const BABY_SAID = new Map();
 const BABY_CLEARED = {
-  feeding: { feedingType: 'breast', feedingAmount: '', feedingNotes: '', feedingTime: '' },
+  feeding: { feedingType: 'breast', feedingDate: '', feedingMilkSource: 'formula', feedingAmount: '', feedingNotes: '', feedingTime: '' },
   lactation: { lactationTime: '', lactationDuration: '', lactationAmount: '', lactationNotes: '' },
   diapers: { diapersType: 'wet', diapersNotes: '', diapersTime: '' },
   sleep: { sleepFromTime: '', sleepToTime: '' },
@@ -4272,13 +4272,24 @@ ${BABY_FAMILY_CSS}
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="feedingTime">${this._lang === 'pl' ? 'Godzina' : 'Time'}<span data-baby-when="feedingTime" aria-live="polite"></span></label>
-              <input type="time" id="feedingTime">
+              <label class="form-label" for="feedingDate">${this._lang === 'pl' ? 'Data karmienia' : 'Feeding date'}</label>
+              <input type="date" id="feedingDate">
             </div>
             <div class="form-group">
-              <label class="form-label" for="feedingAmount">${this._lang === 'pl' ? 'Czas trwania / ilość' : 'Duration/Amount'}</label>
-              <input type="text" id="feedingAmount" placeholder="${this._lang === 'pl' ? 'np. 15 min lub 120 ml' : 'e.g., 15 min or 120 ml'}">
+              <label class="form-label" for="feedingTime">${this._lang === 'pl' ? 'Godzina' : 'Time'}</label>
+              <input type="time" id="feedingTime">
             </div>
+          </div>
+          <div class="form-group" id="feedingMilkSourceGroup" style="display:none">
+            <label class="form-label" for="feedingMilkSource">${this._lang === 'pl' ? 'Rodzaj mleka' : 'Milk type'}</label>
+            <select id="feedingMilkSource">
+              <option value="formula">${this._lang === 'pl' ? 'Mleko modyfikowane' : 'Formula'}</option>
+              <option value="expressed">${this._lang === 'pl' ? 'Odciągnięte mleko matki' : 'Expressed breast milk'}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="feedingAmount">${this._lang === 'pl' ? 'Ilość (ml) / czas trwania' : 'Amount (ml) / duration'}</label>
+            <input type="text" id="feedingAmount" placeholder="${this._lang === 'pl' ? 'np. 90 ml lub 15 min' : 'e.g., 90 ml or 15 min'}">
           </div>
 
           <div class="form-group full">
@@ -4291,8 +4302,16 @@ ${BABY_FAMILY_CSS}
             <button class="btn-secondary" id="clearFeedingBtn">${this._lang === 'pl' ? 'Wyczyść' : 'Clear'}</button>
           </div>
 
-          <div style="margin-top: 20px;">
-            <h3 style="margin: 0 0 12px 0; font-size: 16px; font-weight: 600;">${this._lang === 'pl' ? 'Ostatnie karmienia' : 'Recent Feedings'}</h3>
+          <div style="margin-top:20px">
+            <h3 style="margin:0 0 12px;font-size:16px;font-weight:600">${this._lang === 'pl' ? 'Podsumowanie mleka' : 'Milk summary'}</h3>
+            <div class="form-group"><label class="form-label" for="feedingStatsDate">${this._lang === 'pl' ? 'Dzień' : 'Day'}</label><input type="date" id="feedingStatsDate"></div>
+            <div class="stats-grid" id="feedingMilkStats">
+              <div class="stat-card"><div class="stat-value" id="feedingFormulaMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Modyfikowane' : 'Formula'}</div></div>
+              <div class="stat-card"><div class="stat-value" id="feedingExpressedMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Odciągnięte' : 'Expressed'}</div></div>
+              <div class="stat-card"><div class="stat-value" id="feedingUnknownMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Nieokreślone' : 'Unspecified'}</div></div>
+              <div class="stat-card"><div class="stat-value" id="feedingTotalMl">0 ml</div><div class="stat-label">${this._lang === 'pl' ? 'Łącznie' : 'Total'}</div></div>
+            </div>
+            <h3 style="margin:20px 0 12px;font-size:16px;font-weight:600">${this._lang === 'pl' ? 'Ostatnie karmienia' : 'Recent Feedings'}</h3>
             <div id="feedingList"></div>
           </div>
         </div>
@@ -4799,7 +4818,15 @@ ${BABY_FAMILY_CSS}
 
     this._bindCalendarFieldsV53();
     this._attachHistoryListeners();
-
+    const milkType = shadowRoot.getElementById('feedingType');
+    const milkGroup = shadowRoot.getElementById('feedingMilkSourceGroup');
+    const updateMilkVisibility = () => { if (milkGroup) milkGroup.style.display = milkType?.value === 'bottle' ? '' : 'none'; };
+    milkType?.addEventListener('change', updateMilkVisibility);
+    updateMilkVisibility();
+    shadowRoot.getElementById('feedingStatsDate')?.addEventListener('change', event => {
+      this._feedingStatsDate = this._validCalendarDay(event.target.value) || this._entryLocalDay({timestamp:Date.now()}, this._historyZone());
+      this.updateFeedingList();
+    });
 
     for (const name of ['Feeding', 'Lactation', 'Diapers', 'Growth']) {
       shadowRoot.getElementById(`add${name}Btn`)?.addEventListener('click', () => this['add' + name]());
@@ -5126,6 +5153,11 @@ ${BABY_FAMILY_CSS}
       const side = _asText(entry.side);
       parts.push(Object.hasOwn(sideLabels, side) ? sideLabels[side] : side);
     }
+    if (category === 'feeding' && entry.type === 'bottle' && entry.milkSource) {
+      const milkLabels = { formula: this._lang === 'pl' ? 'Mleko modyfikowane' : 'Formula',
+        expressed: this._lang === 'pl' ? 'Mleko odciągnięte' : 'Expressed breast milk' };
+      parts.push(milkLabels[entry.milkSource] || _asText(entry.milkSource));
+    }
     if (Object.hasOwn(entry, 'duration')) parts.push(`${this._knownNumber(entry.duration) === null ? (pl ? 'Brak czasu' : 'Missing duration') : this._displayNumber(this._knownNumber(entry.duration))} ${category === 'bf_sessions' ? 's' : 'min'}`);
     if (Object.hasOwn(entry, 'amount')) {
       const amount = _asText(entry.amount);
@@ -5236,6 +5268,7 @@ ${BABY_FAMILY_CSS}
         <summary data-history-primary><time data-history-clock>${_esc(clock || '—')}</time><span><strong>${_esc(labels)}</strong>${concise ? ` · ${_esc(concise)}` : ''}</span></summary>
         <div data-history-exact><p>${_esc(this._historyDayLabelV53(row.day))} · ${_esc(this._historyClockV53(row, { exact:true }))}</p>
         ${row.sources.map(source => `<p><strong>${_esc(this._historyCategoryLabel(source.category))}</strong> · ${_esc(this._historyDetails(source))}</p>`).join('')}</div>
+        ${this._backendAvailable && row.category === 'feeding' && row.type === 'bottle' && row.sources[0].entry.id && this._featureAllowedV53('feeding','execute') ? '<div class="history-actions"><button type="button" data-history-action="edit" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Edytuj' : 'Edit') + '</button><button type="button" data-history-action="delete" data-record-id="' + _esc(row.sources[0].entry.id) + '">' + (pl ? 'Usuń' : 'Delete') + '</button></div>' : ''}
         </details></article>`;
     }).join('') : `<p>${pl ? 'Brak wpisów w wybranym zakresie.' : 'No entries in the selected range.'}</p>`);
   }
@@ -5261,6 +5294,62 @@ ${BABY_FAMILY_CSS}
       this._setCalendarInputV53(this.shadowRoot.getElementById('historyTo'),'');
       this.updateHistoryDisplay();
     });
+    this.shadowRoot.getElementById('historyResults')?.addEventListener('click', event => {
+      const button = event.target.closest('[data-history-action]');
+      if (!button) return;
+      const action = button.dataset.historyAction, id = button.dataset.recordId;
+      if (action === 'edit') this._editMilkFeeding(id);
+      if (action === 'delete') this._deleteMilkFeeding(id);
+    });
+  }
+
+  async _editMilkFeeding(id) {
+    const pl = this._lang === 'pl', baby = this.getCurrentBaby();
+    const current = (this.feedingData.get(baby) || []).find(entry => String(entry.id) === String(id));
+    if (!current || !this._backendAvailable || !this._featureAllowedV53('feeding','execute')) return false;
+    const date = window.prompt(pl ? 'Data karmienia (RRRR-MM-DD)' : 'Feeding date (YYYY-MM-DD)', current.date || this._entryLocalDay(current, this._historyZone()) || '');
+    if (date === null) return false;
+    const time = window.prompt(pl ? 'Godzina (GG:MM)' : 'Time (HH:MM)', current.time || this._recentClockV53(current));
+    if (time === null) return false;
+    const amountText = window.prompt(pl ? 'Ilość mleka (ml)' : 'Milk amount (ml)', String(this._feedingVolume(current) ?? ''));
+    if (amountText === null) return false;
+    const amount = Number(amountText.trim().replace(',', '.'));
+    const source = window.prompt(pl ? 'Rodzaj mleka: formula lub expressed' : 'Milk type: formula or expressed', current.milkSource || 'formula');
+    if (source === null) return false;
+    const milkSource = source.trim().toLowerCase();
+    const notes = window.prompt(pl ? 'Notatki' : 'Notes', current.notes || '');
+    if (notes === null) return false;
+    if (!this._validCalendarDay(date) || !/^\d{2}:\d{2}$/.test(time) || Number(time.slice(0,2)) > 23 || Number(time.slice(3,5)) > 59 || !Number.isFinite(amount) || amount <= 0 || !['formula','expressed'].includes(milkSource)) {
+      this._showToast(pl ? 'Nieprawidłowe dane karmienia.' : 'Invalid feeding details.', 'info', 'feeding');
+      return false;
+    }
+    const updated = { ...current, date, time, amount, milkSource, notes,
+      timestamp: this._instantV545(date + 'T' + time, Date.now() + BABY_CLOCK_SKEW_MS) };
+    try {
+      await this.hass.callWS({ type:'ha_baby_tracker/update_entry', entry_id:baby, category:'feeding', record_id:String(id), entry:updated });
+      await this._loadBackendData('feeding');
+      return true;
+    } catch (error) {
+      this._refusedV545(error);
+      this._showToast(pl ? 'Nie udało się zaktualizować karmienia.' : 'Could not update feeding.', 'error', 'feeding');
+      return false;
+    }
+  }
+
+  async _deleteMilkFeeding(id) {
+    const pl = this._lang === 'pl', baby = this.getCurrentBaby();
+    if (!this._backendAvailable || !this._featureAllowedV53('feeding','execute')) return false;
+    if (!window.confirm(pl ? 'Usunąć ten wpis karmienia?' : 'Delete this feeding record?')) return false;
+    try {
+      const result = await this.hass.callWS({ type:'ha_baby_tracker/delete_entry', entry_id:baby, category:'feeding', record_id:String(id) });
+      if (!result?.deleted) throw new Error('Delete was not confirmed');
+      await this._loadBackendData('feeding');
+      return true;
+    } catch (error) {
+      this._refusedV545(error);
+      this._showToast(pl ? 'Nie udało się usunąć karmienia.' : 'Could not delete feeding.', 'error', 'feeding');
+      return false;
+    }
   }
 
   _localDateTimeInput(date) {
@@ -5326,9 +5415,9 @@ ${BABY_FAMILY_CSS}
   setDefaultTimes() {
     const now = Date.now(), at = id => this.shadowRoot.getElementById(id);
     const start = this._wallV545(now), day = start.slice(0, 10), time = start.slice(11);
-    const [ft, dt, sd, gd, sft, stt] = ['feedingTime', 'diapersTime', 'sleepDate', 'growthDate', 'sleepFromTime', 'sleepToTime'].map(at);
+    const [fd, ft, dt, sd, gd, sft, stt] = ['feedingDate', 'feedingTime', 'diapersTime', 'sleepDate', 'growthDate', 'sleepFromTime', 'sleepToTime'].map(at);
     const untouched = field => field && !field._typedV545 && (!field.value || field.value === field._initialV545 && !this._sentV545(field));
-    for (const [field, value] of [[ft, time], [dt, time], [sd, day]]) if (untouched(field)) field._initialV545 = field.value = value;
+    for (const [field, value] of [[fd, day], [ft, time], [dt, time], [sd, day]]) if (untouched(field)) field._initialV545 = field.value = value;
     if (untouched(gd)) { this._setCalendarInputV53(gd,day); gd._initialV545 = gd.value; }
     if (sft && !sft.value) sft._initialV545 = sft.value = start;
     if (stt && !stt.value) {
@@ -5349,17 +5438,24 @@ ${BABY_FAMILY_CSS}
     this.setDefaultTimes();
     const read = id => this.shadowRoot.getElementById(id)?.value;
     const type = read('feedingType');
+    const date = read('feedingDate');
     const time = read('feedingTime');
     const amount = read('feedingAmount');
+    const milkSource = read('feedingMilkSource');
     const notes = read('feedingNotes');
 
-    if (!time || !amount) {
-      alert(this._lang === 'pl' ? 'Wypełnij czas i ilość/czas trwania' : 'Please fill in time and duration/amount');
+    if (!date || !time || !amount) {
+      alert(this._lang === 'pl' ? 'Wypełnij datę, godzinę i ilość/czas trwania' : 'Please fill in date, time and amount/duration');
+      return;
+    }
+    if (type === 'bottle' && (!/^\d+(?:[.,]\d+)?\s*(?:ml)?$/i.test(amount.trim()) || Number(amount.replace(',', '.').match(/[\d.]+/)?.[0]) <= 0)) {
+      alert(this._lang === 'pl' ? 'Podaj prawidłową ilość mleka w ml' : 'Enter a valid milk amount in ml');
       return;
     }
 
-    const ts = this._typedV545(time);
-    const feeding = { type, time, amount, notes, timestamp: ts };
+    const ts = this._instantV545(date + 'T' + time, Date.now() + BABY_CLOCK_SKEW_MS);
+    const feeding = { type, time, date, amount, notes, timestamp: ts };
+    if (type === 'bottle') feeding.milkSource = milkSource;
 
     const entries = [{ category: 'feeding', entry: feeding }];
 
@@ -5685,6 +5781,24 @@ ${BABY_FAMILY_CSS}
     const baby = this.getCurrentBaby();
     const feedings = this.feedingData.get(baby) || [];
     const icons = { breast: '🤱', bottle: '🍼', solid: '🥣' };
+    const zone = this._recordZoneV545(), today = this._entryLocalDay({timestamp:Date.now()}, zone.name);
+    const dateField = this.shadowRoot.getElementById('feedingStatsDate');
+    this._feedingStatsDate = this._validCalendarDay(this._feedingStatsDate) || today;
+    if (dateField) dateField.value = this._feedingStatsDate;
+    const totals = { formula:0, expressed:0, unknown:0, total:0 };
+    feedings.forEach(entry => {
+      if (entry.type !== 'bottle' || this._recordTimeV545(entry, zone).day !== this._feedingStatsDate) return;
+      const volume = this._feedingVolume(entry);
+      if (volume === null) return;
+      totals.total += volume;
+      if (entry.milkSource === 'formula') totals.formula += volume;
+      if (entry.milkSource === 'expressed') totals.expressed += volume;
+      if (!['formula','expressed'].includes(entry.milkSource)) totals.unknown += volume;
+    });
+    this._writeTextV541(this.shadowRoot.getElementById('feedingFormulaMl'), this._displayNumber(totals.formula) + ' ml');
+    this._writeTextV541(this.shadowRoot.getElementById('feedingExpressedMl'), this._displayNumber(totals.expressed) + ' ml');
+    this._writeTextV541(this.shadowRoot.getElementById('feedingUnknownMl'), this._displayNumber(totals.unknown) + ' ml');
+    this._writeTextV541(this.shadowRoot.getElementById('feedingTotalMl'), this._displayNumber(totals.total) + ' ml');
 
     if (feedings.length === 0) {
       this._writeHtmlV541(listContainer, `<div class="empty-state"><div class="empty-state-text">${this._lang === 'pl' ? 'Brak zapisanych karmień' : 'No feedings logged yet'}</div></div>`);

@@ -5370,7 +5370,7 @@ ${BABY_FAMILY_CSS}
       alert(this._lang === 'pl' ? 'Wypełnij datę, godzinę i ilość/czas trwania' : 'Please fill in date, time and amount/duration');
       return;
     }
-    if (type === 'bottle' && (!/^\\d+(?:[.,]\\d+)?\\s*(?:ml)?$/i.test(amount.trim()) || Number(amount.replace(',', '.').match(/[\\d.]+/)?.[0]) <= 0)) {
+    if (type === 'bottle' && (!/^\d+(?:[.,]\d+)?\\s*(?:ml)?$/i.test(amount.trim()) || Number(amount.replace(',', '.').match(/[\d.]+/)?.[0]) <= 0)) {
       alert(this._lang === 'pl' ? 'Podaj prawidłową ilość mleka w ml' : 'Enter a valid milk amount in ml');
       return;
     }

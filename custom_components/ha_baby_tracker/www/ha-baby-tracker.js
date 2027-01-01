@@ -5318,7 +5318,7 @@ ${BABY_FAMILY_CSS}
     const milkSource = source.trim().toLowerCase();
     const notes = window.prompt(pl ? 'Notatki' : 'Notes', current.notes || '');
     if (notes === null) return false;
-    if (!this._validCalendarDay(date) || !/^\\d{2}:\\d{2}$/.test(time) || Number(time.slice(0,2)) > 23 || Number(time.slice(3,5)) > 59 || !Number.isFinite(amount) || amount <= 0 || !['formula','expressed'].includes(milkSource)) {
+    if (!this._validCalendarDay(date) || !/^\d{2}:\d{2}$/.test(time) || Number(time.slice(0,2)) > 23 || Number(time.slice(3,5)) > 59 || !Number.isFinite(amount) || amount <= 0 || !['formula','expressed'].includes(milkSource)) {
       this._showToast(pl ? 'Nieprawidłowe dane karmienia.' : 'Invalid feeding details.', 'info', 'feeding');
       return false;
     }

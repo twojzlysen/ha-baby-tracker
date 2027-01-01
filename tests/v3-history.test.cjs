@@ -385,3 +385,35 @@ test('deleting a lactation entry removes the record and refreshes lactation data
   } finally { dom.window.close(); }
 });
 
+
+
+test('editing imported Aiko bottle feeds accepts time and infers breast milk from legacy notes', async () => {
+  const { dom, card } = fixture('pl');
+  try {
+    card.feedingData.set('a', [{ id:'aiko-bottle-19', type:'bottle', amount:'90 ml',
+      date:'2026-12-31', time:'10:15', notes:'Mleko matki | porcja z zamrażarki' }]);
+    dom.window.HTMLDialogElement.prototype.showModal = function () {};
+    dom.window.HTMLDialogElement.prototype.close = function () {};
+    const requests = [], refreshed = [];
+    card._loadBackendData = async category => { refreshed.push(category); };
+    card.hass.callWS = async request => { requests.push(request); return { entry:request.entry }; };
+    const pending = card._editMilkFeeding('aiko-bottle-19');
+    await new Promise(resolve => dom.window.setTimeout(resolve, 0));
+    const dialog = card.shadowRoot.getElementById('feedingEditDialog');
+    assert.ok(dialog);
+    assert.equal(dialog.querySelector('[name="milkSource"]').value, 'expressed');
+    dialog.querySelector('[name="date"]').value = '2027-01-01';
+    dialog.querySelector('[name="time"]').value = '11:20';
+    dialog.querySelector('[name="amount"]').value = '95';
+    dialog.querySelector('[name="notes"]').value = 'Mleko matki | porcja z zamrażarki';
+    dialog.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles:true, cancelable:true }));
+    assert.equal(await pending, true);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].type, 'ha_baby_tracker/update_entry');
+    assert.equal(requests[0].category, 'feeding');
+    assert.equal(requests[0].entry.milkSource, 'expressed');
+    assert.equal(requests[0].entry.amount, 95);
+    assert.equal(requests[0].entry.notes, 'porcja z zamrażarki');
+    assert.deepEqual(refreshed, ['feeding']);
+  } finally { dom.window.close(); }
+});
